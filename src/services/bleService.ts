@@ -9,6 +9,33 @@ export interface BLEConnection {
   disconnect: () => void;
 }
 
+// The device serves a few phones at once. In a rush a connection can fail or stall, so each
+// try has a time limit and is repeated after a short random wait (random, so phones that
+// failed together don't all come back together).
+const CONNECT_ATTEMPTS = 3;
+const ATTEMPT_TIMEOUT_MS = 7000;
+// "Signal not measured yet": read again on the same connection instead of reconnecting.
+const SIGNAL_READS = 8;
+const SIGNAL_READ_WAIT_MS = 100;
+
+const wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+/** Runs one connection try; when it takes too long, cancels it (freeing the device's slot) and fails. */
+async function withTimeLimit<T>(work: Promise<T>, ms: number, cancel: () => void): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      cancel();
+      reject(new Error('The attendance device did not answer in time.'));
+    }, ms);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export const connectToESP32 = async (options?: BLEAuthOptions): Promise<BLEConnection> => {
   if (!(navigator as any).bluetooth) {
     throw new Error("Web Bluetooth API is not supported in this browser. Please use Chrome on a supported OS.<br/><br/>If you are using the IOS DEVICE than dolwoand <a href='https://apps.apple.com/us/app/bluefy-web-ble-browser/id1492822055' target='_blank' style='color: #4da6ff; text-decoration: underline;'>BLUEFY</a> browser from AppStore.");
@@ -49,7 +76,8 @@ export const connectToESP32 = async (options?: BLEAuthOptions): Promise<BLEConne
     let token = 'BEACON_ONLY';
     let writeToken = async (_newToken: string, _durationMinutes: number) => { };
 
-    try {
+    // One complete exchange: connect, send the request, read the answer.
+    const exchange = async () => {
       if (device.gatt) {
         console.log('Connecting to GATT Server...');
         const server = await device.gatt.connect();
@@ -72,19 +100,20 @@ export const connectToESP32 = async (options?: BLEAuthOptions): Promise<BLEConne
             }
 
             if (authCommand) {
-              try {
-                await characteristic.writeValue(encoder.encode(authCommand));
-                // Allow ESP32 time to verify match and set characteristic response
-                await new Promise(res => setTimeout(res, 80));
-              } catch (writeErr: any) {
-                console.warn('Could not write challenge command to ESP32:', writeErr.message);
-              }
+              // The ESP32 handles the request before it confirms the write, so the answer can
+              // be read straight away. If the write fails this try fails and is repeated.
+              await characteristic.writeValue(encoder.encode(authCommand));
             }
           }
 
           console.log('Reading Value...');
-          const value = await characteristic.readValue();
-          const rawResponse = new TextDecoder().decode(value).replace(/\0/g, '').trim();
+          const readAnswer = async () =>
+            new TextDecoder().decode(await characteristic.readValue()).replace(/\0/g, '').trim();
+          let rawResponse = await readAnswer();
+          for (let i = 1; i < SIGNAL_READS && rawResponse.startsWith('REJECT:TRY_AGAIN'); i++) {
+            await wait(SIGNAL_READ_WAIT_MS);
+            rawResponse = await readAnswer();
+          }
           console.log('ESP32 Characteristic Raw Response:', rawResponse);
 
           // Handle rejection or mismatch from ESP32. These errors must stop the marking:
@@ -97,6 +126,8 @@ export const connectToESP32 = async (options?: BLEAuthOptions): Promise<BLEConne
             } else if (rawResponse.startsWith('REJECT:TOO_FAR')) {
               // Format: REJECT:TOO_FAR:<rssi>:<text>. The ESP32 measured this phone's signal.
               message = 'You are out of range. Move closer to the attendance device and try again.';
+            } else if (rawResponse.startsWith('REJECT:TRY_AGAIN')) {
+              message = 'The attendance device could not measure your distance. Please tap Mark again.';
             } else {
               message = rawResponse.replace('REJECT:', '').trim() || 'The attendance device refused this request.';
             }
@@ -125,17 +156,32 @@ export const connectToESP32 = async (options?: BLEAuthOptions): Promise<BLEConne
           };
         }
       }
-    } catch (gattErr: any) {
-      if (gattErr?.beaconReject || (gattErr.message && (gattErr.message.includes('Floor Mismatch') || gattErr.message.includes('REJECT')))) {
-        throw gattErr;
+    };
+
+    for (let attempt = 1; attempt <= CONNECT_ATTEMPTS; attempt++) {
+      try {
+        // disconnect() also cancels a connection that is still being made.
+        await withTimeLimit(exchange(), ATTEMPT_TIMEOUT_MS, () => device.gatt?.disconnect());
+        break;
+      } catch (gattErr: any) {
+        // The device answered "no": final, never retried.
+        if (gattErr?.beaconReject) throw gattErr;
+
+        // NotFoundError = connected, but this device has no attendance service: retrying can't help.
+        const canRetry = gattErr?.name !== 'NotFoundError' && attempt < CONNECT_ATTEMPTS;
+        if (!canRetry) {
+          console.log('Beacon-only mode (no answer from the attendance service):', gattErr?.message);
+          token = 'BEACON_ONLY';
+          break;
+        }
+        console.log(`Attempt ${attempt} failed (${gattErr?.message}); trying again...`);
+      } finally {
+        if (device.gatt?.connected) {
+          console.log('Disconnecting from ESP32 immediately...');
+          device.gatt.disconnect();
+        }
       }
-      console.log('Beacon-only mode detected (No GATT service hosted):', gattErr.message);
-      token = 'BEACON_ONLY';
-    } finally {
-      if (device.gatt?.connected) {
-        console.log('Disconnecting from ESP32 immediately...');
-        device.gatt.disconnect();
-      }
+      await wait(200 + Math.random() * 500 * attempt);
     }
 
     const disconnect = () => {
