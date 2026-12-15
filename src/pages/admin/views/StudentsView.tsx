@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { Search, UserPlus, RefreshCw, ChevronDown, CheckCircle2, AlertCircle, Phone, Edit2, Trash2, Info, X, RotateCcw } from 'lucide-react';
-import axios from 'axios';
 import apiClient from '../../../services/apiClient';
 import { useAuth } from '../../../context/AuthContext';
 import { HamsCard } from '../../../components/HamsCard';

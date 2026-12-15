@@ -3,7 +3,6 @@ import {
   LogOut, 
   LayoutDashboard, 
   Users, 
-  BarChart3, 
   Clock, 
   UserPlus, 
   FileSpreadsheet, 

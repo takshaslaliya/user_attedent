@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Fingerprint, BadgeIcon, ShieldAlert, AlertTriangle, Smartphone, RefreshCw, Lock, UserCheck, X, ExternalLink, HelpCircle, ShieldOff } from 'lucide-react';
+import { Fingerprint, BadgeIcon, ShieldAlert, AlertTriangle, Smartphone, RefreshCw, Lock, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import apiClient, { getOrCreateDeviceUuid } from '../../services/apiClient';
 import { HamsCard } from '../../components/HamsCard';
@@ -21,13 +21,6 @@ interface BlockedInfo {
   reason?: string;
 }
 
-const isBluefyBrowser = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  const ua = (navigator.userAgent || navigator.vendor || '').toLowerCase();
-  const isBluefyUa = ua.includes('bluefy');
-  const hasBluefyObject = Boolean((window as any).bluefy);
-  return isBluefyUa || hasBluefyObject;
-};
 
 export const LoginPage: React.FC = () => {
   const [studentId, setStudentId] = useState('');
@@ -35,7 +28,6 @@ export const LoginPage: React.FC = () => {
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [error, setError] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
-  const [showBluefyModal, setShowBluefyModal] = useState(false);
   
   // Persistent Blocked Device State
   const [blockedInfo, setBlockedInfo] = useState<BlockedInfo | null>(() => {
@@ -57,13 +49,10 @@ export const LoginPage: React.FC = () => {
 
   const checkServerDeviceStatus = async (showFeedback = true) => {
     // An account block is per student, not per device: /auth/device-status can't see it.
-    // It ends when a login succeeds after the admin unblocks; until then keep the screen.
+    // A cached refusal must never prevent a fresh server-side login check.
     if (blockedInfo?.code === 'ACCOUNT_BLOCKED') {
-      if (showFeedback) {
-        localStorage.removeItem('hams_device_blocked_info');
-        setBlockedInfo(null);
-        setStatusMessage('Try logging in again. If the admin has not unblocked your account yet, you will see this screen again.');
-      }
+      localStorage.removeItem('hams_device_blocked_info');
+      setBlockedInfo(null);
       return;
     }
     const deviceUuid = getOrCreateDeviceUuid();
@@ -154,13 +143,7 @@ export const LoginPage: React.FC = () => {
         setError('Invalid code');
       }
     } catch (err: any) {
-      const errCode = err.response?.data?.code;
-      if (errCode === 'PARENT_CONTROL_REQUIRED' || errCode === 'BLUEFY_REQUIRED') {
-        setShowBluefyModal(true);
-        setError(err.response?.data?.message || 'Access Restricted: You need Parent Control permission to log in via Chrome.');
-      } else {
-        setError(err.response?.data?.message === 'Student not found with this ID' ? 'Invalid code' : (err.response?.data?.message || 'Invalid code'));
-      }
+      setError(err.response?.data?.message === 'Student not found with this ID' ? 'Invalid code' : (err.response?.data?.message || 'Invalid code'));
     } finally {
       setIsLoading(false);
     }
@@ -213,10 +196,7 @@ export const LoginPage: React.FC = () => {
     } catch (err: any) {
       setConfirmModal(null);
       const errCode = err.response?.data?.code;
-      if (errCode === 'BLUEFY_REQUIRED') {
-        setShowBluefyModal(true);
-        setError('Access Restricted: You can only visit and login using the Bluefy Browser on iPhone. Please contact the Hostel Admin Office.');
-      } else if (errCode === 'DEVICE_IP_CONFLICT' || errCode === 'ALREADY_ASSIGNED_PHONE' || err.response?.status === 403) {
+      if (errCode === 'DEVICE_IP_CONFLICT' || errCode === 'ALREADY_ASSIGNED_PHONE' || err.response?.status === 403) {
         const blockData: BlockedInfo = {
           isBlocked: true,
           code: errCode || 'DEVICE_IP_CONFLICT',
@@ -415,29 +395,6 @@ export const LoginPage: React.FC = () => {
               </div>
             )}
 
-            {/* Non-Bluefy Notice Banner */}
-            {!isBluefyBrowser() && (
-              <div 
-                onClick={() => setShowBluefyModal(true)}
-                style={{
-                  backgroundColor: '#fff1f2',
-                  border: '1.5px solid #fecdd3',
-                  borderRadius: '12px',
-                  padding: '12px 14px',
-                  marginBottom: '16px',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px'
-                }}
-              >
-                <ShieldAlert size={20} color="#e11d48" style={{ flexShrink: 0 }} />
-                <div style={{ fontSize: '12px', color: '#9f1239', lineHeight: 1.4, flex: 1 }}>
-                  <strong>Bluefy Browser on iPhone Required.</strong> Non-Bluefy browsers are restricted. <span style={{ textDecoration: 'underline', fontWeight: 700 }}>Tap for details</span>
-                </div>
-              </div>
-            )}
-
             <form onSubmit={handlePreLoginCheck} className="login-form">
               <div className="input-group">
                 <label>Student ID / ID</label>
@@ -460,183 +417,6 @@ export const LoginPage: React.FC = () => {
 
       </div>
     </div>
-
-    {/* BLUEFY BROWSER ON IPHONE RESTRICTION ALERT MODAL POPUP (MOUNTED DIRECTLY TO BODY VIA PORTAL) */}
-    {showBluefyModal && typeof document !== 'undefined' && createPortal(
-      <div style={{
-        position: 'fixed',
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        width: '100vw',
-        height: '100vh',
-        backgroundColor: 'rgba(15, 23, 42, 0.75)',
-        backdropFilter: 'blur(8px)',
-        WebkitBackdropFilter: 'blur(8px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        zIndex: 999999,
-        padding: '16px',
-        boxSizing: 'border-box'
-      }}>
-        <div style={{
-          backgroundColor: '#ffffff',
-          borderRadius: '24px',
-          width: '100%',
-          maxWidth: '430px',
-          boxShadow: '0 25px 60px -12px rgba(225, 29, 72, 0.35)',
-          overflow: 'hidden',
-          border: '1.5px solid #fecdd3',
-          animation: 'fadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1)'
-        }}>
-          
-          {/* Header */}
-          <div style={{
-            padding: '18px 22px',
-            borderBottom: '1px solid #ffe4e6',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            backgroundColor: '#fff1f2'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <div style={{
-                width: '42px',
-                height: '42px',
-                borderRadius: '12px',
-                backgroundColor: '#ffe4e6',
-                color: '#e11d48',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 4px 12px rgba(225, 29, 72, 0.2)'
-              }}>
-                <ShieldOff size={22} />
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 900, color: '#881337', letterSpacing: '-0.3px' }}>
-                  Access Restricted
-                </h3>
-                <p style={{ margin: 0, fontSize: '12px', color: '#be123c', fontWeight: 600 }}>
-                  Bluefy (iOS) or Parent Control Required
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowBluefyModal(false)}
-              style={{
-                background: 'none',
-                border: 'none',
-                color: '#9f1239',
-                cursor: 'pointer',
-                padding: '6px',
-                borderRadius: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center'
-              }}
-            >
-              <X size={20} />
-            </button>
-          </div>
-
-          {/* Body */}
-          <div style={{ padding: '22px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            
-            <div style={{
-              backgroundColor: '#fff1f2',
-              border: '1.5px solid #fda4af',
-              borderRadius: '16px',
-              padding: '14px 16px',
-              color: '#9f1239'
-            }}>
-              <div style={{ fontSize: '13.5px', fontWeight: 800, marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <AlertTriangle size={16} color="#e11d48" />
-                Browser Permission Required
-              </div>
-              <p style={{ fontSize: '12.5px', margin: 0, lineHeight: 1.5 }}>
-                Chrome and desktop access is restricted to accounts with the <strong>Parent Control</strong> tag. Other students must use the <strong>Bluefy Browser on iPhone</strong> or mark attendance in the mobile app.
-              </p>
-            </div>
-
-            {/* Office Visit Callout */}
-            <div style={{
-              backgroundColor: '#eff6ff',
-              border: '1.5px solid #bfdbfe',
-              borderRadius: '14px',
-              padding: '14px 16px',
-              fontSize: '12.5px',
-              color: '#1e40af',
-              lineHeight: '1.5',
-              display: 'flex',
-              alignItems: 'flex-start',
-              gap: '10px'
-            }}>
-              <HelpCircle size={18} color="#2563eb" style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>
-                <strong>Need access?</strong> If you need Chrome access or do not have an iPhone with Bluefy, please <strong>contact the Hostel Admin Office</strong> for Parent Control authorization or attendance marking.
-              </div>
-            </div>
-
-          </div>
-
-          {/* Footer */}
-          <div style={{
-            padding: '14px 22px',
-            borderTop: '1px solid #f1f5f9',
-            display: 'flex',
-            gap: '12px',
-            backgroundColor: '#f8fafc'
-          }}>
-            <button
-              type="button"
-              onClick={() => setShowBluefyModal(false)}
-              style={{
-                flex: 1,
-                height: '42px',
-                borderRadius: '12px',
-                border: '1.5px solid #cbd5e1',
-                backgroundColor: '#ffffff',
-                color: '#475569',
-                fontSize: '13px',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              Close
-            </button>
-            <a
-              href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055"
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                flex: 1.3,
-                height: '42px',
-                borderRadius: '12px',
-                backgroundColor: '#4f46e5',
-                color: '#ffffff',
-                fontSize: '13px',
-                fontWeight: 700,
-                textDecoration: 'none',
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px',
-                boxShadow: '0 4px 14px rgba(79, 70, 229, 0.35)'
-              }}
-            >
-              <ExternalLink size={15} />
-              <span>Get Bluefy (iOS)</span>
-            </a>
-          </div>
-
-        </div>
-      </div>,
-      document.body
-    )}
 
     {/* STUDENT IDENTITY CONFIRMATION MODAL POPUP (MOUNTED DIRECTLY TO BODY VIA PORTAL) */}
     {confirmModal && confirmModal.isOpen && typeof document !== 'undefined' && createPortal(

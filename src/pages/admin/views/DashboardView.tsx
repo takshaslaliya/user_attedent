@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Users, CheckCircle, Clock, XCircle, Sparkles, Filter, ChevronDown, Calendar } from 'lucide-react';
+import { Users, CheckCircle, Clock, XCircle, Sparkles, Calendar } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend } from 'recharts';
 import { useAuth } from '../../../context/AuthContext';
 import apiClient from '../../../services/apiClient';
@@ -64,7 +64,7 @@ export const DashboardView: React.FC = () => {
 
   return (
     <div className="admin-content" style={{ padding: '24px' }}>
-      
+
       {/* Session Filter Bar */}
       <div style={{
         display: 'flex',
@@ -144,7 +144,7 @@ export const DashboardView: React.FC = () => {
       <p className="subtitle" style={{ color: 'var(--color-text-muted)', marginBottom: '24px' }}>
         Here's what's happening in your hostel today for <strong>{currentSessionName}</strong>
       </p>
-      
+
       {/* KPI Grid */}
       <div className="kpi-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', marginBottom: '24px' }}>
         <HamsCard padding="1.5rem" className="kpi-card">

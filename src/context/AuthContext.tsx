@@ -1,7 +1,10 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
 type UserData = {
-  role: 'STUDENT' | 'ADMIN' | 'LEADER';
+  role: 'STUDENT' | 'ADMIN' | 'LEADER' | 'SESSION_VIEWER';
+  username?: string;
+  access_number?: string;
+  assigned_sessions?: string | string[];
   name?: string;
   room?: string;
   phone?: string;

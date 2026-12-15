@@ -4,14 +4,8 @@ import {
   Clock, 
   Search, 
   RefreshCw, 
-  CheckCircle2, 
   AlertCircle, 
   Tv, 
-  Radio, 
-  Users, 
-  Layers, 
-  Calendar,
-  Sparkles
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import apiClient from '../../services/apiClient';

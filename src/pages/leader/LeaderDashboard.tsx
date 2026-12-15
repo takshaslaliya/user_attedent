@@ -4,7 +4,6 @@ import {
   Users, 
   Bell, 
   Clock, 
-  BarChart3, 
   Menu,
   Moon,
   Sun,

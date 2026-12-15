@@ -16,18 +16,12 @@ import {
   CalendarCheck,
   Clock,
   Radio,
-  Building,
-  DoorClosed,
   ChevronRight,
   ClipboardList,
-  FileText,
   BarChart2,
   Check,
-  Send,
   Star,
   Vote,
-  KeyRound,
-  ShieldCheck,
   Lock
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -62,7 +56,7 @@ interface ScheduleItem {
   session_key: string;
   session_name: string;
   icon_name?: string;
-  is_for_all_students?: boolean;
+  is_for_all_students?: boolean | 0 | 1;
   start_time: string;
   end_time: string;
   late_time?: string | null;
@@ -1419,7 +1413,6 @@ export const StudentDashboard: React.FC = () => {
                 const isAbsent = !isMarked && !isOnLeave;
                 const isLive = (session.status === 'live' || session.is_live || session.is_open_now) && isAbsent;
                 const isClosed = session.status === 'closed' && isAbsent && !isLive;
-                const isUpcoming = !isMarked && !isOnLeave && !isLive && !isClosed;
 
                 let cardClass = 'session-card';
                 if (isLive) cardClass += ' live-card';

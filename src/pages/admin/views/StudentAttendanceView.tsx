@@ -1,14 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Users, 
   Search, 
   Download, 
   ChevronDown, 
   ChevronUp, 
   Filter,
-  CheckCircle2,
-  XCircle,
-  Clock
 } from 'lucide-react';
 import apiClient from '../../../services/apiClient';
 import { HamsCard } from '../../../components/HamsCard';
@@ -103,7 +99,7 @@ export const StudentAttendanceView: React.FC = () => {
       ? reportData.students 
       : allStudents;
 
-    studentsToProcess.forEach(student => {
+    studentsToProcess.forEach((student: Record<string, any>) => {
       const studentGroup = (student.group || student.groupName || '').trim();
       if (selectedGroups.length > 0 && studentGroup && !selectedGroups.includes(studentGroup)) {
         return;
